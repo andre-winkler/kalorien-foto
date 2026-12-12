@@ -2,6 +2,9 @@ name: APK bauen
 
 on:
   push:
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
   workflow_dispatch:
 
 permissions:
@@ -23,10 +26,10 @@ jobs:
           gradle-version: '8.14.3'
 
       - name: App bauen
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: APK umbenennen
-        run: cp app/build/outputs/apk/release/app-release.apk KalorienFoto.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk KalorienFoto.apk
 
       - uses: actions/upload-artifact@v4
         with:

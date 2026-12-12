@@ -17,23 +17,9 @@ android {
         versionName = "1.0"
     }
 
-    // Fester Schlüssel, damit sich neue Versionen einfach drüber installieren lassen.
-    signingConfigs {
-        create("eigen") {
-            storeFile = file("kalorienfoto.keystore")
-            storePassword = "kalorienfoto"
-            keyAlias = "kalorienfoto"
-            keyPassword = "kalorienfoto"
-        }
-    }
-
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("eigen")
-        }
-        debug {
-            signingConfig = signingConfigs.getByName("eigen")
         }
     }
 

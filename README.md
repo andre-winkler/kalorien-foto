@@ -1,13 +1,28 @@
 # Kalorien Foto
 
-Private Android-App: Foto oder Screenshot teilen → Claude schätzt Kalorien und Makros → Eintrag landet in Health Connect (und damit in Google Health).
+Foto oder Screenshot → Claude schätzt Kalorien und Makros → Eintrag landet in Google Health.
 
-## APK herunterladen
+Zwei Varianten:
+
+- **Web-App** (Ordner `docs/`, läuft über GitHub Pages): schreibt über die Google Health API direkt in dein Google-Health-Konto. Keine Installation nötig.
+- **Android-App** (Ordner `app/`): schreibt über Health Connect auf dem Handy. Muss als APK installiert werden.
+
+## Web-App
+
+Adresse: https://andre-winkler.github.io/kalorien-foto/
+
+In den Einstellungen der Seite brauchst du den Claude API-Schlüssel und die Client-ID eines eigenen Google-Cloud-Projekts
+(Google Health API aktiviert, Testmodus, du selbst als Testnutzer, Scopes `googlehealth.nutrition.readonly` und
+`googlehealth.nutrition.writeonly`, OAuth-Client vom Typ Webanwendung mit JavaScript-Ursprung `https://andre-winkler.github.io`).
+
+## Android-App
+
+### APK herunterladen
 
 Nach jedem Push baut GitHub die App automatisch (Tab **Actions**). Die fertige Datei liegt danach unter
 **Releases → „Neueste Version“ → KalorienFoto.apk**.
 
-## Einrichten auf dem Handy
+### Einrichten auf dem Handy
 
 1. `KalorienFoto.apk` herunterladen und öffnen. Android fragt einmalig, ob der Browser Apps installieren darf → erlauben.
    Falls Google Play Protect warnt: „Trotzdem installieren“.
@@ -16,12 +31,11 @@ Nach jedem Push baut GitHub die App automatisch (Tab **Actions**). Die fertige D
 4. Fertig: Foto/Screenshot in der Galerie → **Teilen** → **Kalorien Foto**. Claude füllt die Werte aus, du tippst auf **In Health Connect speichern**.
    Wer nicht bestätigen will, aktiviert in den Einstellungen „automatisch speichern“.
 
-## Kosten
+### Kosten
 
 Jede Analyse mit `claude-sonnet-5-5` kostet grob unter 1 Rappen. Das Modell lässt sich in den Einstellungen ändern
 (z. B. `claude-haiku-5-5` ist noch günstiger, aber ungenauer).
 
-## Hinweise
+### Hinweise
 
 - Der API-Schlüssel wird nur lokal in der App gespeichert.
-- Das Repository am besten **privat** lassen (es enthält den Signierschlüssel der App).
