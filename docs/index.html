@@ -655,13 +655,42 @@ if (!Recognition) {
 
 const TEXT_PROMPT = `Du bist Ernährungsexperte. Der Nutzer beschreibt in eigenen Worten (oft diktiert, daher evtl. mit Erkennungsfehlern), was er gegessen oder getrunken hat. Schätze die Nährwerte für alles Beschriebene zusammen. Fehlt eine Mengenangabe, nimm eine übliche Portion an.
 
-Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:
-{"name": "kurzer deutscher Name", "kcal": Zahl, "protein_g": Zahl, "kohlenhydrate_g": Zahl, "fett_g": Zahl, "anmerkung": "ein kurzer Satz zu den angenommenen Mengen"}`;
+Gib das Ergebnis mit dem Werkzeug „naehrwerte“ zurück.`;
 
 const PROMPT = `Du bist Ernährungsexperte. Das Bild kann ein Foto einer Mahlzeit oder eines Getränks sein, ein Nährwertetikett, eine Verpackung, eine Speisekarte oder ein Screenshot (z. B. aus einer Liefer-App, einem Rezept oder einem Restaurant). Bestimme, was gegessen wird, und schätze die Nährwerte für die gesamte gezeigte Portion. Steht auf dem Bild eine Nährwerttabelle, nutze diese Angaben und rechne sie auf die gezeigte bzw. übliche Portion um.
 
-Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:
-{"name": "kurzer deutscher Name", "kcal": Zahl, "protein_g": Zahl, "kohlenhydrate_g": Zahl, "fett_g": Zahl, "anmerkung": "ein kurzer Satz zur angenommenen Portionsgröße"}`;
+Gib das Ergebnis mit dem Werkzeug „naehrwerte“ zurück.`;
+
+// Feste Antwortformate: Claude füllt ein Werkzeug aus, dadurch kommt immer gültiges JSON zurück.
+const FOOD_TOOL = {
+  name: "naehrwerte",
+  description: "Gibt die geschätzten Nährwerte der Mahlzeit zurück.",
+  input_schema: {
+    type: "object",
+    properties: {
+      name: { type: "string", description: "kurzer deutscher Name der Mahlzeit" },
+      kcal: { type: "number" },
+      protein_g: { type: "number" },
+      kohlenhydrate_g: { type: "number" },
+      fett_g: { type: "number" },
+      anmerkung: { type: "string", description: "ein kurzer Satz zu den angenommenen Mengen" },
+    },
+    required: ["name", "kcal", "protein_g", "kohlenhydrate_g", "fett_g", "anmerkung"],
+  },
+};
+
+function toolResult(body, toolName) {
+  const block = (body.content || []).find((b) => b.type === "tool_use" && b.name === toolName);
+  if (block && block.input && typeof block.input === "object") return block.input;
+  const answer = (body.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  const s = answer.indexOf("{");
+  const e = answer.lastIndexOf("}");
+  if (s >= 0 && e > s) {
+    try { return JSON.parse(answer.slice(s, e + 1)); } catch { /* unten */ }
+  }
+  const reason = body.stop_reason === "max_tokens" ? " (Antwort war zu lang)" : "";
+  throw new Error("Claude hat kein lesbares Ergebnis geliefert" + reason + ". Bitte nochmal versuchen.");
+}
 
 // Bei „automatisch speichern“ die Google-Verbindung gleich beim Antippen erneuern,
 // denn das Anmeldefenster darf nur direkt nach einem Tippen aufgehen.
@@ -711,6 +740,8 @@ async function analyze() {
       body: JSON.stringify({
         model: store.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
         max_tokens: 1024,
+        tools: [FOOD_TOOL],
+        tool_choice: { type: "tool", name: FOOD_TOOL.name },
         messages: [{ role: "user", content }],
       }),
     });
@@ -718,11 +749,7 @@ async function analyze() {
     if (!res.ok) {
       throw new Error("Claude-Fehler " + res.status + ": " + ((data.error && data.error.message) || res.statusText));
     }
-    const answer = (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-    const s = answer.indexOf("{");
-    const e = answer.lastIndexOf("}");
-    if (s < 0 || e <= s) throw new Error("Unerwartete Antwort von Claude: " + answer);
-    const r = JSON.parse(answer.slice(s, e + 1));
+    const r = toolResult(data, FOOD_TOOL.name);
 
     $("name").value = r.name || "Mahlzeit";
     $("kcal").value = fmt(r.kcal, 0);
@@ -1034,14 +1061,36 @@ So gehst du vor:
 - Ist der ausgewertete Tag heute, ist er noch nicht vorbei: berücksichtige das (Abendessen und Bewegung können noch fehlen).
 - Gib konkrete, alltagstaugliche Tipps, keine Diagnosen. Nenne nur Zahlen, die in den Daten stehen oder direkt daraus folgen.
 
-Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:
-{"urteil": "gut" | "okay" | "verbesserungswürdig",
- "titel": "kurze Überschrift",
- "zusammenfassung": "2 bis 3 Sätze",
- "kennzahlen": [{"label": "z. B. Bilanz", "wert": "z. B. −450 kcal", "einschaetzung": "gut" | "okay" | "schlecht" | "unbekannt"}],
- "gut": ["was gut lief"],
- "verbessern": ["konkreter Verbesserungstipp"],
- "datenhinweis": "was fehlte oder unsicher ist, sonst leerer Text"}`;
+Gib das Ergebnis mit dem Werkzeug „auswertung“ zurück. Kennzahlen: etwa 4 bis 8, z. B. Aufnahme, Verbrauch, Bilanz, Eiweiß, Schritte, Schlaf, Gewichtstrend.`;
+
+const EVAL_TOOL = {
+  name: "auswertung",
+  description: "Gibt die Bewertung des Tages zurück.",
+  input_schema: {
+    type: "object",
+    properties: {
+      urteil: { type: "string", enum: ["gut", "okay", "verbesserungswürdig"] },
+      titel: { type: "string", description: "kurze Überschrift" },
+      zusammenfassung: { type: "string", description: "2 bis 3 Sätze" },
+      kennzahlen: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            label: { type: "string" },
+            wert: { type: "string", description: "Wert mit Einheit, z. B. −450 kcal" },
+            einschaetzung: { type: "string", enum: ["gut", "okay", "schlecht", "unbekannt"] },
+          },
+          required: ["label", "wert", "einschaetzung"],
+        },
+      },
+      gut: { type: "array", items: { type: "string" }, description: "was gut lief" },
+      verbessern: { type: "array", items: { type: "string" }, description: "konkrete Verbesserungstipps" },
+      datenhinweis: { type: "string", description: "was fehlte oder unsicher ist, sonst leer" },
+    },
+    required: ["urteil", "titel", "zusammenfassung", "kennzahlen", "gut", "verbessern", "datenhinweis"],
+  },
+};
 
 async function askClaudeForEval(day, data) {
   const apiKey = store.get("apiKey");
@@ -1064,18 +1113,16 @@ async function askClaudeForEval(day, data) {
     },
     body: JSON.stringify({
       model: store.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
-      max_tokens: 2500,
+      max_tokens: 4000,
       system: EVAL_PROMPT,
+      tools: [EVAL_TOOL],
+      tool_choice: { type: "tool", name: EVAL_TOOL.name },
       messages: [{ role: "user", content: context }],
     }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error("Claude-Fehler " + res.status + ": " + ((body.error && body.error.message) || res.statusText));
-  const answer = (body.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-  const s = answer.indexOf("{");
-  const e = answer.lastIndexOf("}");
-  if (s < 0 || e <= s) throw new Error("Unerwartete Antwort von Claude: " + answer.slice(0, 300));
-  return JSON.parse(answer.slice(s, e + 1));
+  return toolResult(body, EVAL_TOOL.name);
 }
 
 function el(tag, attrs, ...children) {
