@@ -57,11 +57,19 @@
   .today strong { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
   .muted { color: var(--muted); font-size: 0.9rem; }
   label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
-  input, select {
+  textarea { resize: vertical; min-height: 4.5em; }
+  button.mic { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px; font-size: 1.05rem; }
+  .mic-dot { width: 14px; height: 14px; border-radius: 50%; background: currentColor; opacity: 0.9; }
+  button.mic.listening { background: var(--error); color: #fff; }
+  button.mic.listening .mic-dot { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.5); opacity: 0.5; } }
+  #removeImage { margin-top: 8px; }
+  #removeImage[hidden] { display: none; }
+  input, select, textarea {
     width: 100%; font: inherit; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px;
   }
-  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
   button {
     font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 13px 16px;
@@ -124,16 +132,21 @@
   </section>
 
   <section class="card">
-    <h2>Foto oder Screenshot</h2>
-    <div class="row">
-      <button id="pickCamera" type="button">Foto aufnehmen</button>
+    <h2>Was hast du gegessen?</h2>
+    <button id="speak" class="mic" type="button" aria-pressed="false">
+      <span class="mic-dot" aria-hidden="true"></span><span id="speakLabel">Sprechen</span>
+    </button>
+    <p class="muted" id="speakNote"></p>
+    <div class="row" style="margin-top:10px">
+      <button class="secondary" id="pickCamera" type="button">Foto aufnehmen</button>
       <button class="secondary" id="pickGallery" type="button">Bild auswählen</button>
     </div>
     <input class="file-input" id="fileCamera" type="file" accept="image/*" capture="environment">
     <input class="file-input" id="fileGallery" type="file" accept="image/*">
     <img id="preview" alt="Ausgewähltes Bild">
-    <label for="hint">Zusatzinfo (optional)</label>
-    <input id="hint" type="text" placeholder="z. B. halbe Portion, ohne Sauce">
+    <button class="secondary small" id="removeImage" type="button" hidden>Foto entfernen</button>
+    <label for="hint">Beschreibung (gesprochen oder getippt)</label>
+    <textarea id="hint" rows="3" placeholder="z. B. „zwei Scheiben Vollkornbrot mit Butter und Käse, ein Kaffee mit Milch“ – oder Zusatzinfo zum Foto"></textarea>
     <div style="margin-top:12px">
       <button id="analyze" type="button">Mit Claude analysieren</button>
     </div>
@@ -383,6 +396,7 @@ async function handleImage(blob) {
     imageDataUrl = await prepareImage(blob);
     $("preview").src = imageDataUrl;
     $("preview").style.display = "block";
+    $("removeImage").hidden = false;
     clearResult();
     $("mealType").value = defaultMealType();
     if (!store.get("apiKey")) {
@@ -414,7 +428,93 @@ async function checkSharedImage() {
   }
 }
 
+$("removeImage").addEventListener("click", () => {
+  imageDataUrl = null;
+  $("preview").removeAttribute("src");
+  $("preview").style.display = "none";
+  $("removeImage").hidden = true;
+});
+
+// ------------------------------------------------------------------ Spracheingabe
+
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognizer = null;
+let listening = false;
+let heardSomething = false;
+
+function setListening(value) {
+  listening = value;
+  $("speak").classList.toggle("listening", value);
+  $("speak").setAttribute("aria-pressed", value ? "true" : "false");
+  $("speakLabel").textContent = value ? "Zuhören … (tippen zum Beenden)" : "Sprechen";
+}
+
+function startListening() {
+  if (!Recognition) {
+    $("hint").focus();
+    showStatus("Tippe ins Beschreibungsfeld und nutze das Mikrofon deiner Tastatur.");
+    return;
+  }
+  const before = $("hint").value.trim();
+  heardSomething = false;
+  recognizer = new Recognition();
+  const lang = (navigator.language || "").toLowerCase().startsWith("de") ? navigator.language : "de-DE";
+  recognizer.lang = lang;
+  recognizer.interimResults = true;
+  recognizer.continuous = false;
+  recognizer.maxAlternatives = 1;
+
+  recognizer.onresult = (event) => {
+    let text = "";
+    for (let i = 0; i < event.results.length; i++) text += event.results[i][0].transcript;
+    text = text.trim();
+    if (text) heardSomething = true;
+    $("hint").value = before ? before + " " + text : text;
+  };
+  recognizer.onerror = (event) => {
+    const messages = {
+      "not-allowed": "Mikrofon nicht erlaubt. Erlaube der Seite das Mikrofon oder nutze das Mikrofon deiner Tastatur.",
+      "service-not-allowed": "Spracherkennung ist hier gesperrt. Nutze das Mikrofon deiner Tastatur im Beschreibungsfeld.",
+      "no-speech": "Nichts gehört. Tippe nochmal auf „Sprechen“.",
+      "audio-capture": "Kein Mikrofon gefunden.",
+      "network": "Spracherkennung braucht eine Internetverbindung.",
+    };
+    if (event.error !== "aborted") showStatus(messages[event.error] || "Spracherkennung: " + event.error, "error");
+  };
+  recognizer.onend = () => {
+    setListening(false);
+    recognizer = null;
+    if (heardSomething && $("hint").value.trim()) analyze();
+  };
+
+  try {
+    recognizer.start();
+    setListening(true);
+    showStatus("Sag einfach, was du gegessen hast.");
+  } catch (e) {
+    setListening(false);
+    showStatus("Spracherkennung konnte nicht starten: " + e.message, "error");
+  }
+}
+
+$("speak").addEventListener("click", () => {
+  if (listening && recognizer) {
+    recognizer.stop();
+  } else {
+    startListening();
+  }
+});
+
+if (!Recognition) {
+  $("speakNote").textContent = "Dein Browser hat keine eingebaute Spracherkennung. Tippe ins Beschreibungsfeld und nutze das Mikrofon der Tastatur.";
+}
+
 // ------------------------------------------------------------------ Claude
+
+const TEXT_PROMPT = `Du bist Ernährungsexperte. Der Nutzer beschreibt in eigenen Worten (oft diktiert, daher evtl. mit Erkennungsfehlern), was er gegessen oder getrunken hat. Schätze die Nährwerte für alles Beschriebene zusammen. Fehlt eine Mengenangabe, nimm eine übliche Portion an.
+
+Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:
+{"name": "kurzer deutscher Name", "kcal": Zahl, "protein_g": Zahl, "kohlenhydrate_g": Zahl, "fett_g": Zahl, "anmerkung": "ein kurzer Satz zu den angenommenen Mengen"}`;
 
 const PROMPT = `Du bist Ernährungsexperte. Das Bild kann ein Foto einer Mahlzeit oder eines Getränks sein, ein Nährwertetikett, eine Verpackung, eine Speisekarte oder ein Screenshot (z. B. aus einer Liefer-App, einem Rezept oder einem Restaurant). Bestimme, was gegessen wird, und schätze die Nährwerte für die gesamte gezeigte Portion. Steht auf dem Bild eine Nährwerttabelle, nutze diese Angaben und rechne sie auf die gezeigte bzw. übliche Portion um.
 
@@ -425,8 +525,9 @@ $("analyze").addEventListener("click", () => analyze());
 
 async function analyze() {
   if (busy) return;
-  if (!imageDataUrl) {
-    showStatus("Bitte zuerst ein Foto aufnehmen oder ein Bild auswählen.", "error");
+  const hint = $("hint").value.trim();
+  if (!imageDataUrl && !hint) {
+    showStatus("Sag oder tippe, was du gegessen hast, oder wähle ein Foto.", "error");
     return;
   }
   const apiKey = store.get("apiKey");
@@ -435,12 +536,19 @@ async function analyze() {
     showStatus("Bitte zuerst deinen Claude API-Schlüssel eintragen.", "error");
     return;
   }
-  const hint = $("hint").value.trim();
-  const text = hint ? PROMPT + "\n\nZusatzinfo vom Nutzer: " + hint : PROMPT;
-  const b64 = imageDataUrl.split(",")[1];
+  let content;
+  if (imageDataUrl) {
+    const text = hint ? PROMPT + "\n\nZusatzinfo vom Nutzer: " + hint : PROMPT;
+    content = [
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: imageDataUrl.split(",")[1] } },
+      { type: "text", text },
+    ];
+  } else {
+    content = [{ type: "text", text: TEXT_PROMPT + "\n\nBeschreibung des Nutzers: " + hint }];
+  }
 
   setBusy(true);
-  showStatus("Claude analysiert das Bild …");
+  showStatus(imageDataUrl ? "Claude analysiert das Bild …" : "Claude schätzt die Nährwerte …");
   try {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -453,13 +561,7 @@ async function analyze() {
       body: JSON.stringify({
         model: store.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
         max_tokens: 1024,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } },
-            { type: "text", text },
-          ],
-        }],
+        messages: [{ role: "user", content }],
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -592,6 +694,8 @@ async function doSave() {
     }
     addToLog(f);
     clearResult();
+    $("hint").value = "";
+    $("removeImage").click();
     showStatus("✓ Gespeichert: " + f.name + ", " + Math.round(f.kcal) + " kcal", "ok");
   } catch (err) {
     showStatus("Speichern fehlgeschlagen: " + err.message, "error");
