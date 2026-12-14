@@ -134,6 +134,9 @@
       <button id="saveSettings" type="button">Speichern</button>
     </div>
     <p class="muted">Die Schlüssel bleiben nur in diesem Browser gespeichert.</p>
+    <h2 style="margin-top:18px">Google Health</h2>
+    <p class="muted" id="googleState">Nicht verbunden. Die Verbindung wird beim ersten Speichern hergestellt.</p>
+    <button class="secondary" id="connectGoogle" type="button">Jetzt mit Google verbinden</button>
   </section>
 
   <section class="card">
@@ -142,12 +145,8 @@
         <div class="muted">Heute über diese Seite eingetragen</div>
         <strong id="todayKcal">0 kcal</strong>
       </div>
-      <span class="pill off" id="googleState">Google nicht verbunden</span>
     </div>
     <ul class="log" id="todayLog"></ul>
-    <div style="margin-top:12px">
-      <button class="secondary" id="connectGoogle" type="button">Mit Google Health verbinden</button>
-    </div>
   </section>
 
   <section class="card">
@@ -227,16 +226,13 @@ const store = {
   },
   set(key, value) { try { localStorage.setItem(key, value); } catch { /* egal */ } },
 };
-const session = {
-  get(key) { try { return sessionStorage.getItem(key); } catch { return null; } },
-  set(key, value) { try { sessionStorage.setItem(key, value); } catch { /* egal */ } },
-};
 
 let imageDataUrl = null;
 let tokenClient = null;
 let accessToken = null;
 let tokenExpiry = 0;
 let pendingSave = false;
+let tokenRequestInFlight = false;
 let busy = false;
 
 // ------------------------------------------------------------------ Status
@@ -290,25 +286,47 @@ function tokenValid() {
 }
 
 function updateGoogleState() {
-  const el = $("googleState");
+  const email = store.get("gEmail");
+  const who = email ? " als " + email : "";
   if (tokenValid()) {
-    el.textContent = "Google verbunden";
-    el.className = "pill";
-    $("connectGoogle").textContent = "Google-Verbindung erneuern";
+    const until = new Date(tokenExpiry).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
+    $("googleState").textContent = "Verbunden" + who + " bis " + until + " Uhr. Danach wird beim nächsten Speichern kurz neu verbunden.";
   } else {
-    el.textContent = "Google nicht verbunden";
-    el.className = "pill off";
-    $("connectGoogle").textContent = "Mit Google Health verbinden";
+    $("googleState").textContent = (email ? "Zuletzt verbunden" + who + ". " : "Nicht verbunden. ") + "Die Verbindung wird beim Speichern automatisch hergestellt.";
   }
+}
+
+function clearToken() {
+  accessToken = null;
+  tokenExpiry = 0;
+  store.set("gToken", "");
+  updateGoogleState();
+}
+
+async function rememberAccount() {
+  try {
+    const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { authorization: "Bearer " + accessToken },
+    });
+    if (!res.ok) return;
+    const info = await res.json();
+    if (info.email && info.email !== store.get("gEmail")) {
+      store.set("gEmail", info.email);
+      tokenClient = null;
+      initGoogle();
+      updateGoogleState();
+    }
+  } catch { /* nur ein Komfort */ }
 }
 
 function initGoogle() {
   const clientId = store.get("clientId");
   if (!clientId || !window.google || !google.accounts || !google.accounts.oauth2) return;
-  tokenClient = google.accounts.oauth2.initTokenClient({
+  const config = {
     client_id: clientId,
-    scope: SCOPE_WRITE + " " + SCOPE_READ,
+    scope: "openid email " + SCOPE_WRITE + " " + SCOPE_READ,
     callback: (resp) => {
+      tokenRequestInFlight = false;
       if (resp.error) {
         pendingSave = false;
         showStatus("Google-Anmeldung fehlgeschlagen: " + (resp.error_description || resp.error), "error");
@@ -321,8 +339,9 @@ function initGoogle() {
       }
       accessToken = resp.access_token;
       tokenExpiry = Date.now() + (Number(resp.expires_in || 3600) - 60) * 1000;
-      session.set("token", JSON.stringify({ accessToken, tokenExpiry }));
+      store.set("gToken", JSON.stringify({ accessToken, tokenExpiry }));
       updateGoogleState();
+      rememberAccount();
       if (pendingSave) {
         pendingSave = false;
         doSave();
@@ -331,15 +350,19 @@ function initGoogle() {
       }
     },
     error_callback: (err) => {
+      tokenRequestInFlight = false;
       pendingSave = false;
       const msg = err && err.type === "popup_closed" ? "Anmeldefenster wurde geschlossen." : "Anmeldefenster konnte nicht geöffnet werden (Pop-up-Blocker?).";
       showStatus(msg, "error");
     },
-  });
+  };
+  // Mit bekanntem Konto überspringt Google die Kontoauswahl
+  if (store.get("gEmail")) config.hint = store.get("gEmail");
+  tokenClient = google.accounts.oauth2.initTokenClient(config);
 }
 
 function restoreToken() {
-  const saved = session.get("token");
+  const saved = store.get("gToken");
   if (!saved) return;
   try {
     const t = JSON.parse(saved);
@@ -361,6 +384,7 @@ function requestToken() {
     showStatus("Google-Anmeldung lädt noch, bitte gleich nochmal tippen.", "error");
     return false;
   }
+  tokenRequestInFlight = true;
   tokenClient.requestAccessToken({ prompt: "" });
   return true;
 }
@@ -387,6 +411,7 @@ $("hint").addEventListener("input", autoGrow);
 $("hint").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
+    prepareAutoSave();
     analyze();
   }
 });
@@ -551,7 +576,15 @@ const PROMPT = `Du bist Ernährungsexperte. Das Bild kann ein Foto einer Mahlzei
 Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:
 {"name": "kurzer deutscher Name", "kcal": Zahl, "protein_g": Zahl, "kohlenhydrate_g": Zahl, "fett_g": Zahl, "anmerkung": "ein kurzer Satz zur angenommenen Portionsgröße"}`;
 
-$("analyze").addEventListener("click", () => analyze());
+// Bei „automatisch speichern“ die Google-Verbindung gleich beim Antippen erneuern,
+// denn das Anmeldefenster darf nur direkt nach einem Tippen aufgehen.
+function prepareAutoSave() {
+  if (store.get("autoSave") === "1" && store.get("clientId") && !tokenValid() && !tokenRequestInFlight) {
+    requestToken();
+  }
+}
+
+$("analyze").addEventListener("click", () => { prepareAutoSave(); analyze(); });
 
 async function analyze() {
   if (busy) return;
@@ -613,7 +646,8 @@ async function analyze() {
     setBusy(false);
     if (store.get("autoSave") === "1") {
       if (tokenValid()) doSave();
-      else showStatus((r.anmerkung ? r.anmerkung + " " : "") + "Zum Speichern bitte einmal „In Google Health speichern“ tippen (Google-Anmeldung abgelaufen).");
+      else if (tokenRequestInFlight) pendingSave = true;
+      else showStatus((r.anmerkung ? r.anmerkung + " " : "") + "Zum Speichern einmal auf „In Google Health speichern“ tippen, die Google-Verbindung wird dabei kurz erneuert.");
     }
   } catch (err) {
     setBusy(false);
@@ -711,8 +745,7 @@ async function doSave() {
       store.set("nameMode", "on");
     }
     if (result.status === 401) {
-      accessToken = null;
-      updateGoogleState();
+      clearToken();
       throw new Error("Google-Anmeldung abgelaufen. Bitte nochmal auf Speichern tippen.");
     }
     if (!result.ok) {
