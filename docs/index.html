@@ -110,11 +110,16 @@
 
   /* Reiter */
   .tabs {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    display: grid; grid-template-columns: 1fr 1fr 52px; gap: 4px;
     background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px;
   }
   .tabs button { background: transparent; color: var(--muted); padding: 10px; border-radius: 9px; }
   .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+  .tabs button.gear { display: grid; place-items: center; padding: 0; }
+  .tabs button.gear svg { width: 22px; height: 22px; }
+  #settingsStatus { margin: 10px 0 0; font-weight: 600; color: var(--accent); }
+  #settingsStatus:empty { display: none; }
+  #settingsStatus.hint { color: var(--warn); }
   .panel { display: grid; gap: 14px; }
   .panel[hidden] { display: none; }
 
@@ -167,7 +172,6 @@
   ul.log { list-style: none; padding: 0; margin: 8px 0 0; }
   ul.log li { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 0.95rem; }
   ul.log li span:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
-  #settings[hidden] { display: none; }
   .file-input { display: none; }
 </style>
 </head>
@@ -175,15 +179,18 @@
 <main>
   <header>
     <h1>Kalorien Foto</h1>
-    <button class="secondary small" id="toggleSettings" type="button">Einstellungen</button>
   </header>
 
   <nav class="tabs" role="tablist" aria-label="Bereiche">
     <button type="button" role="tab" id="tabBtnErfassen" aria-controls="tabErfassen" aria-selected="true">Erfassen</button>
     <button type="button" role="tab" id="tabBtnAuswertung" aria-controls="tabAuswertung" aria-selected="false">Auswertung</button>
+    <button type="button" role="tab" id="tabBtnEinstellungen" class="gear" aria-controls="tabEinstellungen" aria-selected="false" aria-label="Einstellungen" title="Einstellungen">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
   </nav>
 
-  <section class="card" id="settings" hidden>
+  <div id="tabEinstellungen" role="tabpanel" aria-labelledby="tabBtnEinstellungen" class="panel" hidden>
+  <section class="card" id="settings">
     <h2>Einstellungen</h2>
     <label for="apiKey">Claude API-Schlüssel</label>
     <input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-…">
@@ -197,11 +204,15 @@
     <div class="row" style="margin-top:14px">
       <button id="saveSettings" type="button">Speichern</button>
     </div>
+    <p id="settingsStatus" role="status" aria-live="polite"></p>
     <p class="muted">Die Schlüssel bleiben nur in diesem Browser gespeichert.</p>
-    <h2 style="margin-top:18px">Google Health</h2>
+  </section>
+  <section class="card">
+    <h2>Google Health</h2>
     <p class="muted" id="googleState">Nicht verbunden. Die Verbindung wird beim ersten Speichern hergestellt.</p>
     <button class="secondary" id="connectGoogle" type="button">Jetzt mit Google verbinden</button>
   </section>
+  </div>
 
   <div id="tabErfassen" role="tabpanel" aria-labelledby="tabBtnErfassen" class="panel">
 
@@ -378,7 +389,7 @@ function loadSettings() {
   $("model").value = store.get("model", DEFAULT_MODEL);
   $("autoSave").checked = store.get("autoSave") === "1";
   $("aboutMe").value = store.get("aboutMe");
-  if (!store.get("apiKey") || !store.get("clientId")) $("settings").hidden = false;
+  if (!store.get("apiKey") || !store.get("clientId")) openSettings("Bitte Claude API-Schlüssel und Google Client-ID eintragen und speichern.");
 }
 
 function saveSettings() {
@@ -395,11 +406,16 @@ function saveSettings() {
   }
 }
 
-$("toggleSettings").addEventListener("click", () => { $("settings").hidden = !$("settings").hidden; });
+function openSettings(message) {
+  showTab("einstellungen");
+  $("settingsStatus").textContent = message || "";
+  $("settingsStatus").className = message ? "hint" : "";
+}
+
 $("saveSettings").addEventListener("click", () => {
   saveSettings();
-  $("settings").hidden = true;
-  showStatus("Einstellungen gespeichert.", "ok");
+  $("settingsStatus").textContent = "✓ Einstellungen gespeichert.";
+  $("settingsStatus").className = "";
 });
 
 // ------------------------------------------------------------------ Google-Anmeldung
@@ -509,8 +525,7 @@ function restoreToken() {
 
 function requestToken() {
   if (!store.get("clientId")) {
-    $("settings").hidden = false;
-    showStatus("Bitte zuerst die Google OAuth-Client-ID in den Einstellungen eintragen.", "error");
+    openSettings("Bitte zuerst die Google OAuth-Client-ID eintragen und speichern.");
     return false;
   }
   if (!tokenClient) initGoogle();
@@ -597,7 +612,7 @@ async function handleImage(blob) {
     clearResult();
     $("mealType").value = defaultMealType();
     if (!store.get("apiKey")) {
-      $("settings").hidden = false;
+      openSettings("Bitte zuerst deinen Claude API-Schlüssel eintragen und speichern.");
       showStatus("Bitte zuerst deinen Claude API-Schlüssel eintragen und speichern.", "error");
       return;
     }
@@ -767,7 +782,7 @@ async function analyze() {
   }
   const apiKey = store.get("apiKey");
   if (!apiKey) {
-    $("settings").hidden = false;
+    openSettings("Bitte zuerst deinen Claude API-Schlüssel eintragen und speichern.");
     showStatus("Bitte zuerst deinen Claude API-Schlüssel eintragen.", "error");
     return;
   }
@@ -1005,16 +1020,21 @@ function defaultMealType() {
 
 // ------------------------------------------------------------------ Reiter
 
+const TABS = { erfassen: ["tabErfassen", "tabBtnErfassen"], auswertung: ["tabAuswertung", "tabBtnAuswertung"], einstellungen: ["tabEinstellungen", "tabBtnEinstellungen"] };
+
 function showTab(name) {
-  const erfassen = name !== "auswertung";
-  $("tabErfassen").hidden = !erfassen;
-  $("tabAuswertung").hidden = erfassen;
-  $("tabBtnErfassen").setAttribute("aria-selected", erfassen ? "true" : "false");
-  $("tabBtnAuswertung").setAttribute("aria-selected", erfassen ? "false" : "true");
-  store.set("tab", erfassen ? "erfassen" : "auswertung");
+  if (!TABS[name]) name = "erfassen";
+  for (const [key, [panel, button]] of Object.entries(TABS)) {
+    $(panel).hidden = key !== name;
+    $(button).setAttribute("aria-selected", key === name ? "true" : "false");
+  }
+  if (name !== "einstellungen") $("settingsStatus").textContent = "";
+  store.set("tab", name);
+  window.scrollTo(0, 0);
 }
 $("tabBtnErfassen").addEventListener("click", () => showTab("erfassen"));
 $("tabBtnAuswertung").addEventListener("click", () => showTab("auswertung"));
+$("tabBtnEinstellungen").addEventListener("click", () => showTab("einstellungen"));
 
 // ------------------------------------------------------------------ Auswertung
 
@@ -1276,7 +1296,7 @@ async function runEval() {
 $("runEval").addEventListener("click", () => {
   if (evalBusy) return;
   if (!store.get("apiKey")) {
-    $("settings").hidden = false;
+    openSettings("Bitte zuerst deinen Claude API-Schlüssel eintragen und speichern.");
     $("evalStatus").textContent = "Bitte zuerst deinen Claude API-Schlüssel in den Einstellungen eintragen.";
     return;
   }
