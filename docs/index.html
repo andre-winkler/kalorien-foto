@@ -20,6 +20,8 @@
     --accent-soft: #e3f1ea;
     --error: #b3261e;
     --error-soft: #fbe9e7;
+    --warn: #8a5a00;
+    --warn-soft: #fbefd5;
     --radius: 14px;
   }
   @media (prefers-color-scheme: dark) {
@@ -34,11 +36,14 @@
       --accent-soft: #1f3329;
       --error: #f2b8b5;
       --error-soft: #3a1f1d;
+      --warn: #f0c674;
+      --warn-soft: #3a2f17;
     }
   }
   :root[data-theme="dark"] {
     --bg: #161715; --card: #20221f; --text: #ecebe6; --muted: #a3a29b; --line: #34362f;
     --accent: #4fbf8f; --accent-text: #0d1f17; --accent-soft: #1f3329; --error: #f2b8b5; --error-soft: #3a1f1d;
+    --warn: #f0c674; --warn-soft: #3a2f17;
   }
   * { box-sizing: border-box; }
   html, body { margin: 0; }
@@ -102,6 +107,38 @@
     background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 20px; line-height: 1;
   }
   #speakNote:empty { display: none; }
+
+  /* Reiter */
+  .tabs {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px;
+  }
+  .tabs button { background: transparent; color: var(--muted); padding: 10px; border-radius: 9px; }
+  .tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); }
+  .panel { display: grid; gap: 14px; }
+  .panel[hidden] { display: none; }
+
+  /* Auswertung */
+  #evalStatus:empty { display: none; }
+  #evalResult { display: grid; gap: 14px; }
+  #evalResult:empty { display: none; }
+  .verdict { display: inline-block; padding: 4px 12px; border-radius: 99px; font-weight: 700; font-size: 0.9rem; }
+  .v-gut { background: var(--accent-soft); color: var(--accent); }
+  .v-okay { background: var(--warn-soft); color: var(--warn); }
+  .v-schlecht { background: var(--error-soft); color: var(--error); }
+  .eval-title { font-size: 1.25rem; margin: 10px 0 6px; }
+  .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .metric { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+  .metric .l { font-size: 0.8rem; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .metric .w { font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+  .dot.gut { background: var(--accent); }
+  .dot.okay { background: var(--warn); }
+  .dot.schlecht { background: var(--error); }
+  ul.points { padding-left: 20px; margin: 4px 0 0; }
+  ul.points li { margin: 6px 0; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+  details pre { white-space: pre-wrap; word-break: break-word; font-size: 0.72rem; max-height: 320px; overflow: auto; background: var(--bg); padding: 10px; border-radius: 8px; }
   #status { min-height: 1.4em; }
   #status.error { color: var(--error); background: var(--error-soft); padding: 10px 12px; border-radius: 10px; }
   #status.ok { color: var(--accent); font-weight: 600; }
@@ -121,6 +158,11 @@
     <button class="secondary small" id="toggleSettings" type="button">Einstellungen</button>
   </header>
 
+  <nav class="tabs" role="tablist" aria-label="Bereiche">
+    <button type="button" role="tab" id="tabBtnErfassen" aria-controls="tabErfassen" aria-selected="true">Erfassen</button>
+    <button type="button" role="tab" id="tabBtnAuswertung" aria-controls="tabAuswertung" aria-selected="false">Auswertung</button>
+  </nav>
+
   <section class="card" id="settings" hidden>
     <h2>Einstellungen</h2>
     <label for="apiKey">Claude API-Schlüssel</label>
@@ -130,6 +172,8 @@
     <label for="model">Claude-Modell</label>
     <input id="model" type="text" autocomplete="off">
     <label class="check"><input id="autoSave" type="checkbox"> Nach der Analyse automatisch in Google Health speichern</label>
+    <label for="aboutMe">Über mich (optional, hilft bei der Auswertung)</label>
+    <textarea id="aboutMe" rows="2" placeholder="z. B. Mann, 45, 1.80 m, 88 kg, Ziel 80 kg, Bürojob"></textarea>
     <div class="row" style="margin-top:14px">
       <button id="saveSettings" type="button">Speichern</button>
     </div>
@@ -138,6 +182,8 @@
     <p class="muted" id="googleState">Nicht verbunden. Die Verbindung wird beim ersten Speichern hergestellt.</p>
     <button class="secondary" id="connectGoogle" type="button">Jetzt mit Google verbinden</button>
   </section>
+
+  <div id="tabErfassen" role="tabpanel" aria-labelledby="tabBtnErfassen" class="panel">
 
   <section class="card">
     <div class="today">
@@ -212,6 +258,21 @@
   </section>
 
   <p id="status" role="status" aria-live="polite"></p>
+  </div>
+
+  <div id="tabAuswertung" role="tabpanel" aria-labelledby="tabBtnAuswertung" class="panel" hidden>
+    <section class="card">
+      <h2>War es ein guter Tag zum Abnehmen?</h2>
+      <p class="muted">Liest Ernährung, Kalorienverbrauch, Schritte, Training, Schlaf, Trinkmenge und Gewicht aus Google Health und lässt Claude den Tag bewerten.</p>
+      <label for="evalDate">Tag</label>
+      <input id="evalDate" type="date">
+      <div style="margin-top:12px">
+        <button id="runEval" type="button">Tag auswerten</button>
+      </div>
+      <p class="muted" id="evalStatus" role="status" aria-live="polite"></p>
+    </section>
+    <div id="evalResult"></div>
+  </div>
 </main>
 
 <script>
@@ -220,6 +281,10 @@
 const DEFAULT_MODEL = "claude-sonnet-5-5";
 const SCOPE_WRITE = "https://www.googleapis.com/auth/googlehealth.nutrition.writeonly";
 const SCOPE_READ = "https://www.googleapis.com/auth/googlehealth.nutrition.readonly";
+const SCOPE_ACTIVITY = "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly";
+const SCOPE_METRICS = "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly";
+const SCOPE_SLEEP = "https://www.googleapis.com/auth/googlehealth.sleep.readonly";
+const ALL_SCOPES = ["openid", "email", SCOPE_WRITE, SCOPE_READ, SCOPE_ACTIVITY, SCOPE_METRICS, SCOPE_SLEEP].join(" ");
 const HEALTH_URL = "https://health.googleapis.com/v4/users/me/dataTypes/nutrition-log/dataPoints";
 const MAX_EDGE = 1568;
 
@@ -237,6 +302,8 @@ let accessToken = null;
 let tokenExpiry = 0;
 let pendingSave = false;
 let tokenRequestInFlight = false;
+let tokenScope = "";
+let pendingEval = false;
 let busy = false;
 
 // ------------------------------------------------------------------ Status
@@ -260,6 +327,7 @@ function loadSettings() {
   $("clientId").value = store.get("clientId");
   $("model").value = store.get("model", DEFAULT_MODEL);
   $("autoSave").checked = store.get("autoSave") === "1";
+  $("aboutMe").value = store.get("aboutMe");
   if (!store.get("apiKey") || !store.get("clientId")) $("settings").hidden = false;
 }
 
@@ -269,6 +337,7 @@ function saveSettings() {
   store.set("clientId", $("clientId").value.trim());
   store.set("model", $("model").value.trim() || DEFAULT_MODEL);
   store.set("autoSave", $("autoSave").checked ? "1" : "0");
+  store.set("aboutMe", $("aboutMe").value.trim());
   if (store.get("clientId") !== oldClient) {
     tokenClient = null;
     accessToken = null;
@@ -328,27 +397,33 @@ function initGoogle() {
   if (!clientId || !window.google || !google.accounts || !google.accounts.oauth2) return;
   const config = {
     client_id: clientId,
-    scope: "openid email " + SCOPE_WRITE + " " + SCOPE_READ,
+    scope: ALL_SCOPES,
     callback: (resp) => {
       tokenRequestInFlight = false;
       if (resp.error) {
         pendingSave = false;
+        pendingEval = false;
         showStatus("Google-Anmeldung fehlgeschlagen: " + (resp.error_description || resp.error), "error");
         return;
       }
       if (!google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE_WRITE)) {
         pendingSave = false;
+        pendingEval = false;
         showStatus("Bitte bei der Google-Anmeldung den Haken für Ernährung setzen, sonst kann nichts gespeichert werden.", "error");
         return;
       }
       accessToken = resp.access_token;
       tokenExpiry = Date.now() + (Number(resp.expires_in || 3600) - 60) * 1000;
-      store.set("gToken", JSON.stringify({ accessToken, tokenExpiry }));
+      tokenScope = resp.scope || "";
+      store.set("gToken", JSON.stringify({ accessToken, tokenExpiry, tokenScope }));
       updateGoogleState();
       rememberAccount();
       if (pendingSave) {
         pendingSave = false;
         doSave();
+      } else if (pendingEval) {
+        pendingEval = false;
+        runEval();
       } else {
         showStatus("Mit Google Health verbunden.", "ok");
       }
@@ -356,6 +431,10 @@ function initGoogle() {
     error_callback: (err) => {
       tokenRequestInFlight = false;
       pendingSave = false;
+      if (pendingEval) {
+        pendingEval = false;
+        $("evalStatus").textContent = "Google-Anmeldung abgebrochen.";
+      }
       const msg = err && err.type === "popup_closed" ? "Anmeldefenster wurde geschlossen." : "Anmeldefenster konnte nicht geöffnet werden (Pop-up-Blocker?).";
       showStatus(msg, "error");
     },
@@ -373,6 +452,7 @@ function restoreToken() {
     if (t.accessToken && Date.now() < t.tokenExpiry) {
       accessToken = t.accessToken;
       tokenExpiry = t.tokenExpiry;
+      tokenScope = t.tokenScope || "";
     }
   } catch { /* egal */ }
 }
@@ -838,8 +918,274 @@ function defaultMealType() {
   return "SNACK";
 }
 
+// ------------------------------------------------------------------ Reiter
+
+function showTab(name) {
+  const erfassen = name !== "auswertung";
+  $("tabErfassen").hidden = !erfassen;
+  $("tabAuswertung").hidden = erfassen;
+  $("tabBtnErfassen").setAttribute("aria-selected", erfassen ? "true" : "false");
+  $("tabBtnAuswertung").setAttribute("aria-selected", erfassen ? "false" : "true");
+  store.set("tab", erfassen ? "erfassen" : "auswertung");
+}
+$("tabBtnErfassen").addEventListener("click", () => showTab("erfassen"));
+$("tabBtnAuswertung").addEventListener("click", () => showTab("auswertung"));
+
+// ------------------------------------------------------------------ Auswertung
+
+const HEALTH_API = "https://health.googleapis.com/v4/users/me/dataTypes/";
+let evalBusy = false;
+let evalScopesAsked = false;
+
+function ymd(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function addDays(d, n) {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() + n);
+  return x;
+}
+function civil(d) {
+  return {
+    date: { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() },
+    time: { hours: 0, minutes: 0, seconds: 0, nanos: 0 },
+  };
+}
+
+async function healthCall(method, path, body) {
+  try {
+    const res = await fetch(HEALTH_API + path, {
+      method,
+      headers: Object.assign(
+        { authorization: "Bearer " + accessToken },
+        body ? { "content-type": "application/json" } : {}
+      ),
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let data;
+    try { data = JSON.parse(text); } catch { data = text; }
+    if (!res.ok) {
+      const msg = data && data.error ? (data.error.status || "") + " " + (data.error.message || "") : String(text);
+      return { fehler: res.status + " " + msg.slice(0, 300), status: res.status };
+    }
+    return data;
+  } catch (e) {
+    return { fehler: "nicht erreichbar: " + e.message };
+  }
+}
+
+function dailyRollUp(type, start, endExclusive) {
+  return healthCall("POST", type + "/dataPoints:dailyRollUp", {
+    range: { start: civil(start), end: civil(endExclusive) },
+  });
+}
+
+// Der Feldname im Filter ist je nach Datentyp camelCase oder snake_case; beides versuchen.
+async function listDay(type, camel, field, from, to) {
+  const names = [camel, camel.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase())];
+  let last = null;
+  for (const name of [...new Set(names)]) {
+    const filter = `${name}.${field} >= "${from}" AND ${name}.${field} < "${to}"`;
+    last = await healthCall("GET", type + "/dataPoints?" + new URLSearchParams({ filter }).toString());
+    if (!last.fehler || last.status !== 400) return last;
+  }
+  return last;
+}
+
+function trimJson(value, max = 14000) {
+  const text = JSON.stringify(value);
+  return text.length > max ? text.slice(0, max) + " …(gekürzt)" : text;
+}
+
+async function collectHealthData(day) {
+  const d = ymd(day);
+  const next = ymd(addDays(day, 1));
+  const weekStart = addDays(day, -6);
+  const end = addDays(day, 1);
+  const jobs = {
+    "Ernährung pro Tag (7 Tage)": dailyRollUp("nutrition-log", weekStart, end),
+    "Gesamter Kalorienverbrauch pro Tag (7 Tage)": dailyRollUp("total-calories", weekStart, end),
+    "Aktiv verbrannte Kalorien pro Tag (7 Tage)": dailyRollUp("active-energy-burned", weekStart, end),
+    "Schritte pro Tag (7 Tage)": dailyRollUp("steps", weekStart, end),
+    "Aktive Minuten pro Tag (7 Tage)": dailyRollUp("active-minutes", weekStart, end),
+    "Aktivzonen-Minuten pro Tag (7 Tage)": dailyRollUp("active-zone-minutes", weekStart, end),
+    "Trinkmenge pro Tag (7 Tage)": dailyRollUp("hydration-log", weekStart, end),
+    "Gewicht pro Tag (30 Tage)": dailyRollUp("weight", addDays(day, -29), end),
+    ["Mahlzeiten am " + d]: listDay("nutrition-log", "nutritionLog", "interval.civil_start_time", d, next),
+    ["Training am " + d]: listDay("exercise", "exercise", "interval.civil_start_time", d, next),
+    ["Schlaf (endet am " + d + ")"]: listDay("sleep", "sleep", "interval.civil_end_time", d, next),
+  };
+  const keys = Object.keys(jobs);
+  const values = await Promise.all(keys.map((k) => jobs[k]));
+  const result = {};
+  keys.forEach((k, i) => { result[k] = values[i]; });
+  return result;
+}
+
+const EVAL_PROMPT = `Du bist ein erfahrener, ehrlicher Ernährungs- und Fitnesscoach. Werte einen einzelnen Tag für jemanden aus, der abnehmen möchte.
+
+Du bekommst Rohdaten aus der Google Health API als JSON: Tageswerte der letzten 7 Tage, Gewicht der letzten 30 Tage und Details zum ausgewerteten Tag. Einträge mit "fehler" fehlen (keine Berechtigung, nicht unterstützt oder keine Daten). Leere Listen bedeuten: nichts erfasst.
+
+So gehst du vor:
+- Ermittle für den ausgewerteten Tag: Kalorienaufnahme, Gesamtverbrauch, Bilanz, Eiweiß, Kohlenhydrate, Fett, Schritte, aktive Minuten, Training, Schlafdauer, Trinkmenge und den Gewichtstrend. Vergleiche mit den Vortagen.
+- Ein moderates Defizit von etwa 300 bis 700 kcal ist ideal. Ein sehr großes Defizit oder sehr wenig Essen ist kein guter Tag (Muskelabbau, Heißhunger, Jo-Jo). Sag das ehrlich und empfiehl dann, mehr zu essen.
+- Ist die erfasste Aufnahme auffällig niedrig, wurden vermutlich Mahlzeiten nicht eingetragen: weise darauf hin, statt das Defizit zu loben.
+- Ist der ausgewertete Tag heute, ist er noch nicht vorbei: berücksichtige das (Abendessen und Bewegung können noch fehlen).
+- Gib konkrete, alltagstaugliche Tipps, keine Diagnosen. Nenne nur Zahlen, die in den Daten stehen oder direkt daraus folgen.
+
+Antworte ausschließlich mit einem JSON-Objekt, ohne weiteren Text:
+{"urteil": "gut" | "okay" | "verbesserungswürdig",
+ "titel": "kurze Überschrift",
+ "zusammenfassung": "2 bis 3 Sätze",
+ "kennzahlen": [{"label": "z. B. Bilanz", "wert": "z. B. −450 kcal", "einschaetzung": "gut" | "okay" | "schlecht" | "unbekannt"}],
+ "gut": ["was gut lief"],
+ "verbessern": ["konkreter Verbesserungstipp"],
+ "datenhinweis": "was fehlte oder unsicher ist, sonst leerer Text"}`;
+
+async function askClaudeForEval(day, data) {
+  const apiKey = store.get("apiKey");
+  const now = new Date();
+  const weekday = day.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const about = store.get("aboutMe");
+  const context =
+    "Ausgewerteter Tag: " + weekday + " (" + ymd(day) + ")\n" +
+    "Jetzt: " + now.toLocaleString("de-CH") + (ymd(day) === ymd(now) ? " (der Tag läuft noch)" : "") + "\n" +
+    (about ? "Über die Person: " + about + "\n" : "") +
+    "\nDaten:\n" + trimJson(data, 60000);
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+    },
+    body: JSON.stringify({
+      model: store.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
+      max_tokens: 2500,
+      system: EVAL_PROMPT,
+      messages: [{ role: "user", content: context }],
+    }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error("Claude-Fehler " + res.status + ": " + ((body.error && body.error.message) || res.statusText));
+  const answer = (body.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  const s = answer.indexOf("{");
+  const e = answer.lastIndexOf("}");
+  if (s < 0 || e <= s) throw new Error("Unerwartete Antwort von Claude: " + answer.slice(0, 300));
+  return JSON.parse(answer.slice(s, e + 1));
+}
+
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") node.className = v;
+    else node.setAttribute(k, v);
+  }
+  for (const c of children) if (c !== null && c !== undefined) node.append(c);
+  return node;
+}
+
+function renderEval(r, data, day) {
+  const box = $("evalResult");
+  box.textContent = "";
+  const verdictMap = { "gut": ["v-gut", "Guter Tag"], "okay": ["v-okay", "Okay"], "verbesserungswürdig": ["v-schlecht", "Verbesserungswürdig"] };
+  const [vClass, vText] = verdictMap[r.urteil] || ["v-okay", String(r.urteil || "Ohne Urteil")];
+
+  const head = el("section", { class: "card" },
+    el("div", { class: "muted" }, day.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })),
+    el("div", { style: "margin-top:8px" }, el("span", { class: "verdict " + vClass }, vText)),
+    el("h3", { class: "eval-title" }, r.titel || ""),
+    el("p", { style: "margin:0" }, r.zusammenfassung || "")
+  );
+  box.append(head);
+
+  if (Array.isArray(r.kennzahlen) && r.kennzahlen.length) {
+    const grid = el("div", { class: "metrics" });
+    for (const k of r.kennzahlen) {
+      grid.append(el("div", { class: "metric" },
+        el("div", { class: "l" }, el("span", { class: "dot " + (k.einschaetzung || "") }), k.label || ""),
+        el("div", { class: "w" }, k.wert || "–")
+      ));
+    }
+    box.append(el("section", { class: "card" }, el("h2", {}, "Kennzahlen"), grid));
+  }
+
+  const list = (title, items) => {
+    if (!Array.isArray(items) || !items.length) return null;
+    const ul = el("ul", { class: "points" });
+    for (const i of items) ul.append(el("li", {}, i));
+    return el("section", { class: "card" }, el("h2", {}, title), ul);
+  };
+  const good = list("Was gut lief", r.gut);
+  const better = list("Was du verbessern kannst", r.verbessern);
+  if (good) box.append(good);
+  if (better) box.append(better);
+
+  const raw = el("details", {}, el("summary", {}, "Rohdaten aus Google Health anzeigen"), el("pre", {}, JSON.stringify(data, null, 2)));
+  box.append(el("section", { class: "card" },
+    r.datenhinweis ? el("p", { class: "muted", style: "margin-top:0" }, r.datenhinweis) : null,
+    raw
+  ));
+}
+
+async function runEval() {
+  if (evalBusy) return;
+  const value = $("evalDate").value;
+  const parts = value ? value.split("-").map(Number) : null;
+  const day = parts ? new Date(parts[0], parts[1] - 1, parts[2]) : new Date();
+  evalBusy = true;
+  $("runEval").disabled = true;
+  $("evalResult").textContent = "";
+  try {
+    $("evalStatus").textContent = "Lese Daten aus Google Health …";
+    const data = await collectHealthData(day);
+    const all = Object.values(data);
+    if (all.every((v) => v && v.status === 401)) {
+      clearToken();
+      throw new Error("Google-Anmeldung abgelaufen. Bitte nochmal auf „Tag auswerten“ tippen.");
+    }
+    if (all.every((v) => v && v.fehler)) {
+      throw new Error("Aus Google Health kam nichts zurück. Erster Fehler: " + all[0].fehler);
+    }
+    $("evalStatus").textContent = "Claude wertet den Tag aus …";
+    const r = await askClaudeForEval(day, data);
+    $("evalStatus").textContent = "";
+    renderEval(r, data, day);
+  } catch (err) {
+    $("evalStatus").textContent = "Auswertung fehlgeschlagen: " + err.message;
+  } finally {
+    evalBusy = false;
+    $("runEval").disabled = false;
+  }
+}
+
+$("runEval").addEventListener("click", () => {
+  if (evalBusy) return;
+  if (!store.get("apiKey")) {
+    $("settings").hidden = false;
+    $("evalStatus").textContent = "Bitte zuerst deinen Claude API-Schlüssel in den Einstellungen eintragen.";
+    return;
+  }
+  const hasScopes = tokenScope.includes(SCOPE_ACTIVITY);
+  if (tokenValid() && (hasScopes || evalScopesAsked)) {
+    runEval();
+    return;
+  }
+  // Neue Berechtigungen (Aktivität, Messwerte, Schlaf) einmal nachfragen
+  evalScopesAsked = true;
+  pendingEval = true;
+  $("evalStatus").textContent = "Verbinde mit Google …";
+  if (!requestToken()) pendingEval = false;
+});
+
 // ------------------------------------------------------------------ Start
 
+$("evalDate").value = ymd(new Date());
+$("evalDate").max = ymd(new Date());
+showTab(store.get("tab", "erfassen"));
 loadSettings();
 restoreToken();
 updateGoogleState();
