@@ -655,13 +655,13 @@ if (!Recognition) {
 
 const TEXT_PROMPT = `Du bist Ernährungsexperte. Der Nutzer beschreibt in eigenen Worten (oft diktiert, daher evtl. mit Erkennungsfehlern), was er gegessen oder getrunken hat. Schätze die Nährwerte für alles Beschriebene zusammen. Fehlt eine Mengenangabe, nimm eine übliche Portion an.
 
-Gib das Ergebnis mit dem Werkzeug „naehrwerte“ zurück.`;
+Antworte im vorgegebenen JSON-Format.`;
 
 const PROMPT = `Du bist Ernährungsexperte. Das Bild kann ein Foto einer Mahlzeit oder eines Getränks sein, ein Nährwertetikett, eine Verpackung, eine Speisekarte oder ein Screenshot (z. B. aus einer Liefer-App, einem Rezept oder einem Restaurant). Bestimme, was gegessen wird, und schätze die Nährwerte für die gesamte gezeigte Portion. Steht auf dem Bild eine Nährwerttabelle, nutze diese Angaben und rechne sie auf die gezeigte bzw. übliche Portion um.
 
-Gib das Ergebnis mit dem Werkzeug „naehrwerte“ zurück.`;
+Antworte im vorgegebenen JSON-Format.`;
 
-// Feste Antwortformate: Claude füllt ein Werkzeug aus, dadurch kommt immer gültiges JSON zurück.
+// Feste Antwortformate (Structured Outputs): die API liefert immer gültiges JSON nach diesem Schema.
 const FOOD_TOOL = {
   name: "naehrwerte",
   description: "Gibt die geschätzten Nährwerte der Mahlzeit zurück.",
@@ -676,6 +676,7 @@ const FOOD_TOOL = {
       anmerkung: { type: "string", description: "ein kurzer Satz zu den angenommenen Mengen" },
     },
     required: ["name", "kcal", "protein_g", "kohlenhydrate_g", "fett_g", "anmerkung"],
+    additionalProperties: false,
   },
 };
 
@@ -688,7 +689,7 @@ function toolResult(body, toolName) {
   if (s >= 0 && e > s) {
     try { return JSON.parse(answer.slice(s, e + 1)); } catch { /* unten */ }
   }
-  const reason = body.stop_reason === "max_tokens" ? " (Antwort war zu lang)" : "";
+  const reason = body.stop_reason === "max_tokens" ? " (Antwort war zu lang)" : body.stop_reason === "refusal" ? " (Anfrage abgelehnt)" : "";
   throw new Error("Claude hat kein lesbares Ergebnis geliefert" + reason + ". Bitte nochmal versuchen.");
 }
 
@@ -740,8 +741,7 @@ async function analyze() {
       body: JSON.stringify({
         model: store.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
         max_tokens: 1024,
-        tools: [FOOD_TOOL],
-        tool_choice: { type: "tool", name: FOOD_TOOL.name },
+        output_config: { format: { type: "json_schema", schema: FOOD_TOOL.input_schema } },
         messages: [{ role: "user", content }],
       }),
     });
@@ -1061,7 +1061,7 @@ So gehst du vor:
 - Ist der ausgewertete Tag heute, ist er noch nicht vorbei: berücksichtige das (Abendessen und Bewegung können noch fehlen).
 - Gib konkrete, alltagstaugliche Tipps, keine Diagnosen. Nenne nur Zahlen, die in den Daten stehen oder direkt daraus folgen.
 
-Gib das Ergebnis mit dem Werkzeug „auswertung“ zurück. Kennzahlen: etwa 4 bis 8, z. B. Aufnahme, Verbrauch, Bilanz, Eiweiß, Schritte, Schlaf, Gewichtstrend.`;
+Antworte im vorgegebenen JSON-Format. Kennzahlen: etwa 4 bis 8, z. B. Aufnahme, Verbrauch, Bilanz, Eiweiß, Schritte, Schlaf, Gewichtstrend.`;
 
 const EVAL_TOOL = {
   name: "auswertung",
@@ -1082,6 +1082,7 @@ const EVAL_TOOL = {
             einschaetzung: { type: "string", enum: ["gut", "okay", "schlecht", "unbekannt"] },
           },
           required: ["label", "wert", "einschaetzung"],
+          additionalProperties: false,
         },
       },
       gut: { type: "array", items: { type: "string" }, description: "was gut lief" },
@@ -1089,6 +1090,7 @@ const EVAL_TOOL = {
       datenhinweis: { type: "string", description: "was fehlte oder unsicher ist, sonst leer" },
     },
     required: ["urteil", "titel", "zusammenfassung", "kennzahlen", "gut", "verbessern", "datenhinweis"],
+    additionalProperties: false,
   },
 };
 
@@ -1115,8 +1117,7 @@ async function askClaudeForEval(day, data) {
       model: store.get("model", DEFAULT_MODEL) || DEFAULT_MODEL,
       max_tokens: 4000,
       system: EVAL_PROMPT,
-      tools: [EVAL_TOOL],
-      tool_choice: { type: "tool", name: EVAL_TOOL.name },
+      output_config: { format: { type: "json_schema", schema: EVAL_TOOL.input_schema } },
       messages: [{ role: "user", content: context }],
     }),
   });
@@ -1139,7 +1140,7 @@ function renderEval(r, data, day) {
   const box = $("evalResult");
   box.textContent = "";
   const verdictMap = { "gut": ["v-gut", "Guter Tag"], "okay": ["v-okay", "Okay"], "verbesserungswürdig": ["v-schlecht", "Verbesserungswürdig"] };
-  const [vClass, vText] = verdictMap[r.urteil] || ["v-okay", String(r.urteil || "Ohne Urteil")];
+  const [vClass, vText] = verdictMap[String(r.urteil || "").toLowerCase()] || ["v-okay", String(r.urteil || "Ohne Urteil")];
 
   const head = el("section", { class: "card" },
     el("div", { class: "muted" }, day.toLocaleDateString("de-CH", { weekday: "long", day: "numeric", month: "long" })),
@@ -1153,7 +1154,7 @@ function renderEval(r, data, day) {
     const grid = el("div", { class: "metrics" });
     for (const k of r.kennzahlen) {
       grid.append(el("div", { class: "metric" },
-        el("div", { class: "l" }, el("span", { class: "dot " + (k.einschaetzung || "") }), k.label || ""),
+        el("div", { class: "l" }, el("span", { class: "dot " + String(k.einschaetzung || "").toLowerCase() }), k.label || ""),
         el("div", { class: "w" }, k.wert || "–")
       ));
     }
