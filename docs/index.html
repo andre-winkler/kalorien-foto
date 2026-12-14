@@ -57,14 +57,6 @@
   .today strong { font-size: 1.8rem; font-variant-numeric: tabular-nums; }
   .muted { color: var(--muted); font-size: 0.9rem; }
   label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
-  textarea { resize: vertical; min-height: 4.5em; }
-  button.mic { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 16px; font-size: 1.05rem; }
-  .mic-dot { width: 14px; height: 14px; border-radius: 50%; background: currentColor; opacity: 0.9; }
-  button.mic.listening { background: var(--error); color: #fff; }
-  button.mic.listening .mic-dot { animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { transform: scale(1.5); opacity: 0.5; } }
-  #removeImage { margin-top: 8px; }
-  #removeImage[hidden] { display: none; }
   input, select, textarea {
     width: 100%; font: inherit; color: var(--text); background: var(--bg);
     border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px;
@@ -82,7 +74,34 @@
   .row > * { flex: 1; }
   .check { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; font-size: 0.95rem; }
   .check input { width: auto; margin-top: 3px; }
-  #preview { display: none; width: 100%; max-height: 280px; object-fit: contain; border-radius: 10px; margin-top: 12px; background: var(--bg); }
+  /* Eingabezeile wie in einem Chat */
+  .composer {
+    display: flex; align-items: flex-end; gap: 4px;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 24px; padding: 5px;
+  }
+  .composer:focus-within { border-color: var(--accent); }
+  .composer textarea {
+    flex: 1; min-width: 0; border: 0; background: transparent; resize: none;
+    padding: 9px 6px; max-height: 160px; line-height: 1.4;
+  }
+  .composer textarea:focus { outline: none; }
+  .icon-btn {
+    flex: none; width: 40px; height: 40px; padding: 0; border-radius: 50%;
+    display: grid; place-items: center; background: transparent; color: var(--muted);
+  }
+  .icon-btn svg { width: 22px; height: 22px; }
+  .icon-btn:active { background: var(--accent-soft); }
+  .icon-btn.send { background: var(--accent); color: var(--accent-text); }
+  .icon-btn.listening { background: var(--error); color: #fff; animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 6px var(--error-soft); } }
+  .attach { position: relative; margin-bottom: 10px; }
+  .attach[hidden] { display: none; }
+  #preview { display: block; width: 100%; max-height: 240px; object-fit: contain; border-radius: 12px; background: var(--bg); }
+  .attach .remove {
+    position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 20px; line-height: 1;
+  }
+  #speakNote:empty { display: none; }
   #status { min-height: 1.4em; }
   #status.error { color: var(--error); background: var(--error-soft); padding: 10px 12px; border-radius: 10px; }
   #status.ok { color: var(--accent); font-weight: 600; }
@@ -133,23 +152,24 @@
 
   <section class="card">
     <h2>Was hast du gegessen?</h2>
-    <button id="speak" class="mic" type="button" aria-pressed="false">
-      <span class="mic-dot" aria-hidden="true"></span><span id="speakLabel">Sprechen</span>
-    </button>
+    <div class="attach" id="attach" hidden>
+      <img id="preview" alt="Ausgewähltes Foto">
+      <button class="remove" id="removeImage" type="button" aria-label="Foto entfernen">×</button>
+    </div>
+    <div class="composer">
+      <button class="icon-btn" id="photoBtn" type="button" aria-label="Foto hinzufügen" title="Foto">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7.5 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.5z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      </button>
+      <textarea id="hint" rows="1" aria-label="Was hast du gegessen?" placeholder="z. B. Müesli mit Joghurt …"></textarea>
+      <button class="icon-btn" id="speak" type="button" aria-label="Spracheingabe starten" aria-pressed="false" title="Sprechen">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/></svg>
+      </button>
+      <button class="icon-btn send" id="analyze" type="button" aria-label="Mit Claude analysieren" title="Analysieren">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+    <input class="file-input" id="fileInput" type="file" accept="image/*">
     <p class="muted" id="speakNote"></p>
-    <div class="row" style="margin-top:10px">
-      <button class="secondary" id="pickCamera" type="button">Foto aufnehmen</button>
-      <button class="secondary" id="pickGallery" type="button">Bild auswählen</button>
-    </div>
-    <input class="file-input" id="fileCamera" type="file" accept="image/*" capture="environment">
-    <input class="file-input" id="fileGallery" type="file" accept="image/*">
-    <img id="preview" alt="Ausgewähltes Bild">
-    <button class="secondary small" id="removeImage" type="button" hidden>Foto entfernen</button>
-    <label for="hint">Beschreibung (gesprochen oder getippt)</label>
-    <textarea id="hint" rows="3" placeholder="z. B. „zwei Scheiben Vollkornbrot mit Butter und Käse, ein Kaffee mit Milch“ – oder Zusatzinfo zum Foto"></textarea>
-    <div style="margin-top:12px">
-      <button id="analyze" type="button">Mit Claude analysieren</button>
-    </div>
   </section>
 
   <section class="card">
@@ -350,15 +370,26 @@ window.onGoogleLoaded = () => initGoogle();
 
 // ------------------------------------------------------------------ Bilder
 
-$("pickCamera").addEventListener("click", () => $("fileCamera").click());
-$("pickGallery").addEventListener("click", () => $("fileGallery").click());
-for (const id of ["fileCamera", "fileGallery"]) {
-  $(id).addEventListener("change", (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if (file) handleImage(file);
-  });
+$("photoBtn").addEventListener("click", () => $("fileInput").click());
+$("fileInput").addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = "";
+  if (file) handleImage(file);
+});
+
+// Eingabefeld wächst mit dem Text; Enter schickt ab, Umschalt+Enter macht eine neue Zeile
+function autoGrow() {
+  const t = $("hint");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 160) + "px";
 }
+$("hint").addEventListener("input", autoGrow);
+$("hint").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    analyze();
+  }
+});
 
 async function decode(blob) {
   if ("createImageBitmap" in window) {
@@ -395,8 +426,7 @@ async function handleImage(blob) {
   try {
     imageDataUrl = await prepareImage(blob);
     $("preview").src = imageDataUrl;
-    $("preview").style.display = "block";
-    $("removeImage").hidden = false;
+    $("attach").hidden = false;
     clearResult();
     $("mealType").value = defaultMealType();
     if (!store.get("apiKey")) {
@@ -431,8 +461,7 @@ async function checkSharedImage() {
 $("removeImage").addEventListener("click", () => {
   imageDataUrl = null;
   $("preview").removeAttribute("src");
-  $("preview").style.display = "none";
-  $("removeImage").hidden = true;
+  $("attach").hidden = true;
 });
 
 // ------------------------------------------------------------------ Spracheingabe
@@ -446,13 +475,13 @@ function setListening(value) {
   listening = value;
   $("speak").classList.toggle("listening", value);
   $("speak").setAttribute("aria-pressed", value ? "true" : "false");
-  $("speakLabel").textContent = value ? "Zuhören … (tippen zum Beenden)" : "Sprechen";
+  $("speak").setAttribute("aria-label", value ? "Spracheingabe beenden" : "Spracheingabe starten");
 }
 
 function startListening() {
   if (!Recognition) {
     $("hint").focus();
-    showStatus("Tippe ins Beschreibungsfeld und nutze das Mikrofon deiner Tastatur.");
+    showStatus("Tippe ins Textfeld und nutze das Mikrofon deiner Tastatur.");
     return;
   }
   const before = $("hint").value.trim();
@@ -470,11 +499,12 @@ function startListening() {
     text = text.trim();
     if (text) heardSomething = true;
     $("hint").value = before ? before + " " + text : text;
+    autoGrow();
   };
   recognizer.onerror = (event) => {
     const messages = {
       "not-allowed": "Mikrofon nicht erlaubt. Erlaube der Seite das Mikrofon oder nutze das Mikrofon deiner Tastatur.",
-      "service-not-allowed": "Spracherkennung ist hier gesperrt. Nutze das Mikrofon deiner Tastatur im Beschreibungsfeld.",
+      "service-not-allowed": "Spracherkennung ist hier gesperrt. Nutze das Mikrofon deiner Tastatur im Textfeld.",
       "no-speech": "Nichts gehört. Tippe nochmal auf „Sprechen“.",
       "audio-capture": "Kein Mikrofon gefunden.",
       "network": "Spracherkennung braucht eine Internetverbindung.",
@@ -506,7 +536,7 @@ $("speak").addEventListener("click", () => {
 });
 
 if (!Recognition) {
-  $("speakNote").textContent = "Dein Browser hat keine eingebaute Spracherkennung. Tippe ins Beschreibungsfeld und nutze das Mikrofon der Tastatur.";
+  $("speakNote").textContent = "Dein Browser hat keine eingebaute Spracherkennung. Tippe ins Textfeld und nutze das Mikrofon der Tastatur.";
 }
 
 // ------------------------------------------------------------------ Claude
@@ -695,6 +725,7 @@ async function doSave() {
     addToLog(f);
     clearResult();
     $("hint").value = "";
+    autoGrow();
     $("removeImage").click();
     showStatus("✓ Gespeichert: " + f.name + ", " + Math.round(f.kcal) + " kcal", "ok");
   } catch (err) {
