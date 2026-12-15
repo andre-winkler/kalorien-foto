@@ -553,20 +553,13 @@ for (const id of ["fileInput", "cameraInput"]) {
   });
 }
 
-// Eingabefeld wächst mit dem Text; Enter schickt ab, Umschalt+Enter macht eine neue Zeile
+// Eingabefeld wächst mit dem Text. Geschätzt wird nur über den grünen Pfeil.
 function autoGrow() {
   const t = $("hint");
   t.style.height = "auto";
   t.style.height = Math.min(t.scrollHeight, 160) + "px";
 }
 $("hint").addEventListener("input", autoGrow);
-$("hint").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-    e.preventDefault();
-    prepareAutoSave();
-    analyze();
-  }
-});
 
 async function decode(blob) {
   if ("createImageBitmap" in window) {
@@ -611,12 +604,7 @@ async function handleImage(blob) {
     $("attach").hidden = false;
     clearResult();
     $("mealType").value = defaultMealType();
-    if (!store.get("apiKey")) {
-      openSettings("Bitte zuerst deinen Claude API-Schlüssel eintragen und speichern.");
-      showStatus("Bitte zuerst deinen Claude API-Schlüssel eintragen und speichern.", "error");
-      return;
-    }
-    analyze();
+    showStatus("Foto bereit. Ergänze bei Bedarf etwas und tippe dann auf den grünen Pfeil.");
   } catch (e) {
     showStatus(e.message || String(e), "error");
   }
@@ -696,7 +684,9 @@ function startListening() {
   recognizer.onend = () => {
     setListening(false);
     recognizer = null;
-    if (heardSomething && $("hint").value.trim()) analyze();
+    if (heardSomething && $("hint").value.trim()) {
+      showStatus("Text übernommen. Prüfe ihn und tippe dann auf den grünen Pfeil.");
+    }
   };
 
   try {
